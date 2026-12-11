@@ -19,6 +19,7 @@ var stored_reset_type: String
 var ctrl_buttons: Array[Button]
 var _file_dialog: FileDialog
 var _pending_import_dir: String
+var _pending_import_zip: Dictionary[String, PackedByteArray]
 
 
 func _ready() -> void:
@@ -79,8 +80,10 @@ func _scale_dialog_font(dialog: Window, base_size: int) -> void:
 
 
 func _open_import_dialog() -> void:
-	var dialog := _create_file_dialog(FileDialog.FILE_MODE_OPEN_DIR, "Import save data")
-	dialog.dir_selected.connect(_on_import_dir_selected)
+	var dialog := _create_file_dialog(FileDialog.FILE_MODE_OPEN_ANY, "Import save data")
+	dialog.add_filter("*.zip", "ZIP save archive")
+	dialog.dir_selected.connect(_on_import_source_selected)
+	dialog.file_selected.connect(_on_import_source_selected)
 	dialog.popup_centered()
 
 
@@ -129,9 +132,16 @@ func _on_file_dialog_canceled() -> void:
 	window.grab_focus.call_deferred()
 
 
-func _on_import_dir_selected(dir: String) -> void:
+func _on_import_source_selected(path: String) -> void:
 	_close_file_dialog()
-	_pending_import_dir = dir
+	if DirAccess.dir_exists_absolute(path):
+		_pending_import_dir = path
+	else:
+		_pending_import_zip = _read_save_zip(path)
+		if _pending_import_zip.is_empty():
+			SecretsManager.notify_error("Unsupported file: ZIP must contain a valid, complete save.")
+			window.grab_focus.call_deferred()
+			return
 	import_confirmation.dialog_text = (
 		"Import save data?\n\n"
 		+ "All current save data will be overwritten.\nThis cannot be undone."
@@ -142,14 +152,18 @@ func _on_import_dir_selected(dir: String) -> void:
 func _on_import_confirmation_confirmed() -> void:
 	var src_dir := _pending_import_dir
 	_pending_import_dir = ""
-	if src_dir.is_empty():
-		return
 	window.grab_focus.call_deferred()
-	_import_save_data(src_dir)
+	if !_pending_import_zip.is_empty():
+		var files := _pending_import_zip
+		_pending_import_zip = {}
+		_import_zip_files(files)
+	elif !src_dir.is_empty():
+		_import_save_data(src_dir)
 
 
 func _on_import_confirmation_canceled() -> void:
 	_pending_import_dir = ""
+	_pending_import_zip.clear()
 	window.grab_focus()
 
 
@@ -167,6 +181,90 @@ func _list_save_files(dir_path: String, extension: String) -> PackedStringArray:
 		if file_name.get_extension() == extension:
 			files.append(file_name)
 	return files
+
+
+func _read_save_zip(path: String) -> Dictionary[String, PackedByteArray]:
+	var reader := ZIPReader.new()
+	if path.get_extension().to_lower() != "zip" || reader.open(path) != OK:
+		return {}
+
+	# Accept an export at the archive root or inside one enclosing folder.
+	var entries := reader.get_files()
+	var roots: Dictionary[String, bool] = {}
+	for entry in entries:
+		if entry.get_extension() != SAVE_PROFILE_EXT || entry.get_base_dir().get_file() != SAVE_PROFILES_DIR:
+			continue
+		if entry.get_file().begins_with("debug"):
+			continue
+		var root := entry.get_base_dir().get_base_dir()
+		if root.is_empty() || (root.is_valid_filename() && root != "." && root != ".."):
+			roots[root] = true
+	if roots.size() != 1:
+		return {}
+
+	var root: String = roots.keys()[0]
+	var prefix := "" if root.is_empty() else root + "/"
+	var profiles_dir := SAVE_PROFILES_DIR + "/"
+	var files: Dictionary[String, PackedByteArray] = {}
+	var seen: Dictionary[String, bool] = {}
+	for entry in entries:
+		if !entry.begins_with(prefix):
+			continue
+		var relative := entry.trim_prefix(prefix)
+		var filename := relative.get_file()
+		var is_profile := relative == profiles_dir + filename && filename.get_extension() == SAVE_PROFILE_EXT
+		var is_config := relative == filename && filename.get_extension() == SAVE_CONFIG_EXT
+		if !is_profile && !is_config:
+			continue
+		if !filename.is_valid_filename() || filename.get_basename().is_empty() || seen.has(relative.to_lower()):
+			return {}
+		var bytes := reader.read_file(entry)
+		var data: Variant = JSON.parse_string(bytes.get_string_from_utf8())
+		if !(data is Dictionary):
+			return {}
+		if is_profile && !(
+			data.get("completed_levels", []) is Array
+			&& data.get("completed_worlds", []) is Array
+			&& data.get("next_level", "") is String
+			&& data.get("world_numbers", "") is String
+		):
+			return {}
+		seen[relative.to_lower()] = true
+		files[relative] = bytes
+	return files
+
+
+func _import_zip_files(files: Dictionary[String, PackedByteArray]) -> void:
+	var root := OS.get_user_data_dir()
+	var saves_dir := root.path_join(SAVE_PROFILES_DIR)
+	var has_configs := false
+	if DirAccess.make_dir_recursive_absolute(saves_dir) != OK:
+		SecretsManager.notify_error("Cannot create folder: %s" % saves_dir)
+		return
+	for relative in files:
+		var file := FileAccess.open(root.path_join(relative), FileAccess.WRITE)
+		if file == null || !file.store_buffer(files[relative]):
+			SecretsManager.notify_error("Import failed: %s" % relative)
+			return
+		has_configs = has_configs || relative.get_extension() == SAVE_CONFIG_EXT
+
+	var old_files := _list_save_files(saves_dir, SAVE_PROFILE_EXT)
+	for index in old_files.size():
+		old_files[index] = SAVE_PROFILES_DIR.path_join(old_files[index])
+	if has_configs:
+		old_files.append_array(_list_save_files(root, SAVE_CONFIG_EXT))
+	var imported_paths := PackedStringArray(files.keys())
+	if OS.get_name() == "Windows" || OS.get_name() == "macOS":
+		for index in imported_paths.size():
+			imported_paths[index] = imported_paths[index].to_lower()
+	for relative in old_files:
+		var imported_path := relative
+		if OS.get_name() == "Windows" || OS.get_name() == "macOS":
+			imported_path = relative.to_lower()
+		if !imported_paths.has(imported_path) && DirAccess.remove_absolute(root.path_join(relative)) != OK:
+			SecretsManager.notify_error("Import failed: %s" % relative)
+			return
+	_finish_import()
 
 
 func _export_save_data(dest_dir: String) -> void:
@@ -216,6 +314,10 @@ func _import_save_data(src_dir: String) -> void:
 		return
 
 	print("[Save Data] Imported %d file(s) from %s" % [imported, src_dir])
+	_finish_import()
+
+
+func _finish_import() -> void:
 	SecretsManager.notify("Save data imported. Restarting...")
 	await get_tree().create_timer(1.0).timeout
 	SettingsManager.restart_application.call_deferred(false)

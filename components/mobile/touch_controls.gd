@@ -455,13 +455,24 @@ func touch_enabled() -> bool:
 	return SettingsManager.get_custom_setting("touch_enabled", true)
 
 
+func always_show() -> bool:
+	return SettingsManager.get_custom_setting("touch_always_show", false)
+
+
+func set_always_show(enabled: bool) -> void:
+	SettingsManager.set_custom_setting("touch_always_show", enabled)
+	SettingsManager.save_settings()
+	_sync_buttons()
+	SettingsManager.device_changed.emit(SettingsManager.device_keyboard)
+
+
 ## 当前是否正显示着虚拟按键。按键提示渲染用它决定显示屏幕按键还是手柄图标：
 ## 只要虚拟按键在，就按屏幕按键显示，即使同时接着物理手柄。
 func is_virtual_buttons_active() -> bool:
 	return (
 		MobileCompat.is_touch_device()
 		&& touch_enabled()
-		&& (_last_device_was_touch || edit_mode)
+		&& (_last_device_was_touch || edit_mode || always_show())
 	)
 
 

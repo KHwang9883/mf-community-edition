@@ -38,6 +38,7 @@ const MENU_BLUE_BOTTOM := Color(0.349, 0.349, 0.573)
 const TOUCH_ROWS := [
 	["TouchSize", "size"],
 	["TouchOpacity", "opacity"],
+	["TouchAlwaysShow", "always_show"],
 	["TouchLayout", "layout"],
 	["TouchStick", "stick"],
 	["TouchSeparate", "separate"],
@@ -56,6 +57,7 @@ const STICK_UI_BINDINGS := {
 
 var android := false
 var _console_paused_before := false
+var _all_files_access_prompted := false
 
 
 func _ready() -> void:
@@ -105,6 +107,54 @@ func is_touch_device() -> bool:
 ## 是否运行在真正的 Android 上（MFCE_FORCE_MOBILE 只在桌面上模拟，不可改窗口模式）。
 func _is_android_platform() -> bool:
 	return OS.get_name() == "Android" || OS.has_feature("android")
+
+
+func _check_all_files_access() -> void:
+	if _all_files_access_prompted || !_is_android_platform():
+		return
+	# The special all-files permission was introduced in Android 11 (API 30).
+	var version = JavaClassWrapper.wrap("android.os.Build$VERSION")
+	if version == null || version.SDK_INT < 30:
+		return
+	var environment = JavaClassWrapper.wrap("android.os.Environment")
+	if environment == null || environment.isExternalStorageManager():
+		return
+
+	_all_files_access_prompted = true
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "All files access"
+	dialog.dialog_text = (
+		"Allow all files access in Android settings to import custom skins\n"
+		+ "and to import or export saves."
+	)
+	dialog.ok_button_text = "Open settings"
+	dialog.cancel_button_text = "Later"
+	dialog.confirmed.connect(_open_all_files_access_settings)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	scale_popup_window(dialog)
+	TouchControls.refresh_popup_cache()
+	dialog.popup_centered()
+
+
+func _open_all_files_access_settings() -> void:
+	var runtime := Engine.get_singleton("AndroidRuntime")
+	if runtime != null:
+		var activity = runtime.getActivity()
+		if activity != null:
+			var intent_class = JavaClassWrapper.wrap("android.content.Intent")
+			var uri_class = JavaClassWrapper.wrap("android.net.Uri")
+			var package_uri = uri_class.parse("package:" + activity.getPackageName())
+			var intent = intent_class.Intent("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", package_uri)
+			activity.startActivity(intent)
+			if JavaClassWrapper.get_exception() == null:
+				return
+			# Some Android builds only provide the list of apps with this permission.
+			activity.startActivity(intent_class.Intent("android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION"))
+			if JavaClassWrapper.get_exception() == null:
+				return
+	SecretsManager.notify_error("Open Android Settings > Special app access > All files access to allow access.")
 
 
 ## 部分设备在窗口失去焦点后会重新显示状态栏和导航栏（侧边栏），并一直挡住画面。
@@ -372,6 +422,8 @@ func _add_stick_ui_bindings() -> void:
 
 
 func _on_scene_changed(to: Node) -> void:
+	if to.scene_file_path == ProjectSettings.get_setting("application/thunder_settings/main_menu_path"):
+		_check_all_files_access.call_deferred()
 	var options := to.get_node_or_null(NodePath("Settings/SubViewportContainer/SubViewport/Options"))
 	if options:
 		_patch_options_container(options)

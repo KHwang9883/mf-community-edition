@@ -52,7 +52,7 @@ func _ready() -> void:
 		_press_hint = make_press_enter_hint()
 		add_child(_press_hint)
 
-	if kind == "separate":
+	if _is_toggle():
 		# 布尔项用 Options 里的通用 ON/OFF 贴图，而不是文字。
 		var atlas := AtlasTexture.new()
 		atlas.atlas = ON_OFF_TEXTURE
@@ -123,7 +123,7 @@ func _apply_gradient(label: Label, gradient: Array[Color]) -> void:
 
 func _name_gradient() -> Array[Color]:
 	match kind:
-		"opacity", "stick", "separate":
+		"opacity", "stick", "separate", "always_show":
 			return BLUE_GRADIENT
 		"reset":
 			return RED_GRADIENT
@@ -147,6 +147,8 @@ func _row_name() -> String:
 			return "MOVE INPUT"
 		"separate":
 			return "SEPARATE D-PAD"
+		"always_show":
+			return "ALWAYS SHOW"
 	return "TOUCH SIZE"
 
 
@@ -186,9 +188,11 @@ func _refresh_label() -> void:
 			_value_label.text = ""
 		"stick":
 			_value_label.text = MOVE_MODE_NAMES[TouchControls.move_mode()]
-		"separate":
+		"separate", "always_show":
+			var enabled := TouchControls.always_show() if kind == "always_show" \
+					else TouchControls.dpad_free_setting()
 			(_on_off_rect.texture as AtlasTexture).region.position.y = (
-				ON_OFF_ROW_HEIGHT if TouchControls.dpad_free_setting() else 0.0
+				ON_OFF_ROW_HEIGHT if enabled else 0.0
 			)
 
 
@@ -208,9 +212,6 @@ func _cycle(direction: int) -> void:
 			var mode := wrapi(TouchControls.move_mode() + direction, 0, MOVE_MODE_NAMES.size())
 			TouchControls.set_move_mode(mode)
 			_play_toggle_sound()
-		"separate":
-			# 只有开/关两档，任何方向都按循环切换处理。
-			_toggle_separate()
 		_:
 			var presets := _presets()
 			var idx := presets.find(_current_value())
@@ -226,8 +227,15 @@ func _cycle(direction: int) -> void:
 	_refresh_label()
 
 
-func _toggle_separate() -> void:
-	TouchControls.set_dpad_free(!TouchControls.dpad_free_setting())
+func _is_toggle() -> bool:
+	return kind in ["separate", "always_show"]
+
+
+func _toggle() -> void:
+	if kind == "always_show":
+		TouchControls.set_always_show(!TouchControls.always_show())
+	else:
+		TouchControls.set_dpad_free(!TouchControls.dpad_free_setting())
 	_play_toggle_sound()
 	_refresh_label()
 
@@ -242,8 +250,8 @@ func _handle_select(mouse_input: bool = false) -> void:
 	super(mouse_input)
 	if kind == "reset":
 		_confirm_reset()
-	elif kind == "separate":
-		_toggle_separate()
+	elif _is_toggle():
+		_toggle()
 	else:
 		_cycle(1)
 
@@ -276,11 +284,11 @@ func _physics_process(_delta: float) -> void:
 		return
 	if !get_window().has_focus():
 		return
-	if kind == "separate":
+	if _is_toggle():
 		# 只有左右键切换这个开关，确认键与其它 ON/OFF 设置一样不响应。
 		if Input.is_action_just_pressed(&"ui_right") \
 				|| Input.is_action_just_pressed(&"ui_left"):
-			_toggle_separate()
+			_toggle()
 		return
 	if kind == "layout" || kind == "reset":
 		if Input.is_action_just_pressed(trigger_action) \
