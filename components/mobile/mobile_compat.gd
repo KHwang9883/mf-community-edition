@@ -40,6 +40,7 @@ const TOUCH_ROWS := [
 	["TouchOpacity", "opacity"],
 	["TouchAlwaysShow", "always_show"],
 	["TouchHaptics", "haptics"],
+	["TouchReleaseHaptics", "release_haptics"],
 	["TouchLayout", "layout"],
 	["TouchStick", "stick"],
 	["TouchSeparate", "separate"],

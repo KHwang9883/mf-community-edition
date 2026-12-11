@@ -475,6 +475,20 @@ func play_press_haptic(light_tick: bool = false) -> void:
 		MobileCompat.play_touch_haptic(light_tick)
 
 
+func release_haptics_enabled() -> bool:
+	return SettingsManager.get_custom_setting("touch_release_haptics", false)
+
+
+func set_release_haptics_enabled(enabled: bool) -> void:
+	SettingsManager.set_custom_setting("touch_release_haptics", enabled)
+	SettingsManager.save_settings()
+
+
+func play_release_haptic() -> void:
+	if release_haptics_enabled():
+		MobileCompat.play_touch_haptic(true)
+
+
 func set_always_show(enabled: bool) -> void:
 	SettingsManager.set_custom_setting("touch_always_show", enabled)
 	SettingsManager.save_settings()

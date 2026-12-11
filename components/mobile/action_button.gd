@@ -110,6 +110,8 @@ func _gui_input(event: InputEvent) -> void:
 		elif !event.pressed && _touch_fingers.has(event.index):
 			_touch_fingers.erase(event.index)
 			if !is_down():
+				if !event.canceled:
+					TouchControls.play_release_haptic()
 				_apply_up()
 		accept_event()
 	elif event is InputEventScreenDrag:
