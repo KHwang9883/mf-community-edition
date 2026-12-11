@@ -123,7 +123,7 @@ func _apply_gradient(label: Label, gradient: Array[Color]) -> void:
 
 func _name_gradient() -> Array[Color]:
 	match kind:
-		"opacity", "stick", "separate", "always_show":
+		"opacity", "stick", "separate", "always_show", "haptics":
 			return BLUE_GRADIENT
 		"reset":
 			return RED_GRADIENT
@@ -149,6 +149,8 @@ func _row_name() -> String:
 			return "SEPARATE D-PAD"
 		"always_show":
 			return "ALWAYS SHOW"
+		"haptics":
+			return "VIBRATION"
 	return "TOUCH SIZE"
 
 
@@ -188,11 +190,9 @@ func _refresh_label() -> void:
 			_value_label.text = ""
 		"stick":
 			_value_label.text = MOVE_MODE_NAMES[TouchControls.move_mode()]
-		"separate", "always_show":
-			var enabled := TouchControls.always_show() if kind == "always_show" \
-					else TouchControls.dpad_free_setting()
+		"separate", "always_show", "haptics":
 			(_on_off_rect.texture as AtlasTexture).region.position.y = (
-				ON_OFF_ROW_HEIGHT if enabled else 0.0
+				ON_OFF_ROW_HEIGHT if _toggle_enabled() else 0.0
 			)
 
 
@@ -228,14 +228,27 @@ func _cycle(direction: int) -> void:
 
 
 func _is_toggle() -> bool:
-	return kind in ["separate", "always_show"]
+	return kind in ["separate", "always_show", "haptics"]
+
+
+func _toggle_enabled() -> bool:
+	match kind:
+		"always_show":
+			return TouchControls.always_show()
+		"haptics":
+			return TouchControls.haptics_enabled()
+	return TouchControls.dpad_free_setting()
 
 
 func _toggle() -> void:
-	if kind == "always_show":
-		TouchControls.set_always_show(!TouchControls.always_show())
-	else:
-		TouchControls.set_dpad_free(!TouchControls.dpad_free_setting())
+	var enabled := !_toggle_enabled()
+	match kind:
+		"always_show":
+			TouchControls.set_always_show(enabled)
+		"haptics":
+			TouchControls.set_haptics_enabled(enabled)
+		"separate":
+			TouchControls.set_dpad_free(enabled)
 	_play_toggle_sound()
 	_refresh_label()
 

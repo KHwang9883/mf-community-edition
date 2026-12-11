@@ -39,6 +39,7 @@ const TOUCH_ROWS := [
 	["TouchSize", "size"],
 	["TouchOpacity", "opacity"],
 	["TouchAlwaysShow", "always_show"],
+	["TouchHaptics", "haptics"],
 	["TouchLayout", "layout"],
 	["TouchStick", "stick"],
 	["TouchSeparate", "separate"],
@@ -58,6 +59,9 @@ const STICK_UI_BINDINGS := {
 var android := false
 var _console_paused_before := false
 var _all_files_access_prompted := false
+
+const HAPTIC_VIRTUAL_KEY := 1 # HapticFeedbackConstants.VIRTUAL_KEY
+const HAPTIC_CLOCK_TICK := 4 # HapticFeedbackConstants.CLOCK_TICK
 
 
 func _ready() -> void:
@@ -107,6 +111,22 @@ func is_touch_device() -> bool:
 ## 是否运行在真正的 Android 上（MFCE_FORCE_MOBILE 只在桌面上模拟，不可改窗口模式）。
 func _is_android_platform() -> bool:
 	return OS.get_name() == "Android" || OS.has_feature("android")
+
+
+func play_touch_haptic(light_tick: bool = false) -> void:
+	if !_is_android_platform():
+		return
+	var runtime := Engine.get_singleton("AndroidRuntime")
+	if runtime == null:
+		return
+	var activity = runtime.getActivity()
+	if activity == null:
+		return
+	var feedback := HAPTIC_CLOCK_TICK if light_tick else HAPTIC_VIRTUAL_KEY
+	var callback := JavaClassWrapper.create_sam_callback("java.lang.Runnable", func() -> void:
+		activity.getWindow().getDecorView().performHapticFeedback(feedback)
+	)
+	activity.runOnUiThread(callback)
 
 
 func _check_all_files_access() -> void:

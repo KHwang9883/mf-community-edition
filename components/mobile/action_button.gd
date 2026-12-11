@@ -105,6 +105,7 @@ func _gui_input(event: InputEvent) -> void:
 			var was := is_down()
 			_touch_fingers[event.index] = true
 			if !was:
+				TouchControls.play_press_haptic()
 				_apply_down()
 		elif !event.pressed && _touch_fingers.has(event.index):
 			_touch_fingers.erase(event.index)

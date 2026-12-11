@@ -459,6 +459,22 @@ func always_show() -> bool:
 	return SettingsManager.get_custom_setting("touch_always_show", false)
 
 
+func haptics_enabled() -> bool:
+	return SettingsManager.get_custom_setting("touch_haptics", true)
+
+
+func set_haptics_enabled(enabled: bool) -> void:
+	SettingsManager.set_custom_setting("touch_haptics", enabled)
+	SettingsManager.save_settings()
+	if enabled:
+		play_press_haptic()
+
+
+func play_press_haptic(light_tick: bool = false) -> void:
+	if haptics_enabled():
+		MobileCompat.play_touch_haptic(light_tick)
+
+
 func set_always_show(enabled: bool) -> void:
 	SettingsManager.set_custom_setting("touch_always_show", enabled)
 	SettingsManager.save_settings()
@@ -578,6 +594,7 @@ func _process_stick_digital() -> void:
 		return
 	var want := _digitals_for_octant(_snap_octant(_stick_analog()))
 	var real := UI_MOVE_ACTIONS if _current_ui_mode() else GAME_MOVE_ACTIONS
+	var direction_engaged := false
 	for i in 4:
 		# 目标动作按当前模式取，但释放永远针对 [member _stick_active] 里记下的
 		# 那个名字，模式翻转（复活、暂停）时才不会漏掉按下过的动作。
@@ -587,8 +604,11 @@ func _process_stick_digital() -> void:
 		if _stick_active[i] != &"":
 			MobileCompat.inject_action(_stick_active[i], false)
 		if target != &"":
+			direction_engaged = direction_engaged || _stick_active[i] == &""
 			MobileCompat.inject_action(target, true)
 		_stick_active[i] = target
+	if direction_engaged:
+		play_press_haptic(true)
 
 
 func set_layout_edit(on: bool) -> void:
