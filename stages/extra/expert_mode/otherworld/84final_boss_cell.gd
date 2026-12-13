@@ -104,7 +104,7 @@ func _physics_process(delta: float) -> void:
 	
 	if !_moving: return
 	
-	# please kill me (c) reflex
+	# please kill me (c) zoyune
 	if mario.global_position.x > marker_mario_destroyer_pos.global_position.x + 156:
 		_player_speed = move_toward(_player_speed, -325, delta * 250)
 		mario.direction = -1
@@ -213,7 +213,8 @@ func credit_end() -> void:
 	mario.position.x = warp_mario
 	mario.reset_physics_interpolation()
 	tp_peach = false
-	cell_peach.position.x = mario.position.x + 48
+	# Peach is a child of FinalBossCell (offset in x), so global coordinates must be used here
+	cell_peach.global_position.x = mario.global_position.x + 48
 	cell_peach.reset_physics_interpolation()
 	
 	var cam: PlayerCamera2D = Thunder._current_camera
@@ -230,7 +231,8 @@ func credit_end() -> void:
 	ending.reset_physics_interpolation()
 	await get_tree().physics_frame
 	tp_peach = true
-	cell_peach.position.x = mario.position.x + 48
+	cell_peach.global_position.x = mario.global_position.x + 48
+	cell_peach.reset_physics_interpolation()
 	while is_instance_valid(mario) && mario.position.x < 6148:
 		await get_tree().physics_frame
 		if !is_inside_tree(): return
