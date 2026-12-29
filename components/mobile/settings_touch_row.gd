@@ -34,6 +34,8 @@ const RED_GRADIENT: Array[Color] = [Color(1, 0.667, 0.667), Color(0.718, 0.251, 
 const MOVE_MODE_NAMES: Array[String] = ["D-PAD", "STICK", "HYBRID"]
 
 @export var kind := "size"
+## Row position in the menu: 0 starts with the yellow gradient, 1 with blue.
+@export var stripe := 0
 
 var _name_label: Label
 var _value_label: Label
@@ -122,12 +124,9 @@ func _apply_gradient(label: Label, gradient: Array[Color]) -> void:
 
 
 func _name_gradient() -> Array[Color]:
-	match kind:
-		"opacity", "stick", "separate", "always_show", "haptics", "release_haptics":
-			return BLUE_GRADIENT
-		"reset":
-			return RED_GRADIENT
-	return YELLOW_GRADIENT
+	if kind == "reset":
+		return RED_GRADIENT
+	return BLUE_GRADIENT if stripe % 2 == 1 else YELLOW_GRADIENT
 
 
 func _on_layout_edit_changed(_editing: bool) -> void:

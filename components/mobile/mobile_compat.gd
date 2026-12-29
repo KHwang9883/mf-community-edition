@@ -683,13 +683,15 @@ func _build_touch_page(page: Node, back_template: Node) -> Node:
 	touch_page.set(&"prev_screen_node_path", NodePath("Back"))
 	touch_page.set(&"control_sound", page.get(&"control_sound"))
 
-	for entry in TOUCH_ROWS:
+	for index in TOUCH_ROWS.size():
+		var entry: Array = TOUCH_ROWS[index]
 		var row := HBoxContainer.new()
 		row.name = entry[0]
 		row.custom_minimum_size = Vector2(0, 36)
 		row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.set_script(TOUCH_SETTINGS_ROW)
 		row.set(&"kind", entry[1])
+		row.set(&"stripe", index % 2)
 		touch_page.add_child(row)
 
 	var separator := HSeparator.new()
