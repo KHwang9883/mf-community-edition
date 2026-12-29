@@ -9,8 +9,6 @@ var _saved_onetime_blocks: bool = true
 var _forced_onetime_blocks: bool = false
 var _hit_scene: String = ""
 var _hit_ids: PackedStringArray = []
-var _ow_zero_lives: bool = false
-var _ow_old_death_stop_music: bool = true
 var _game_over_handling: bool = false
 var _scene_reloading: bool = false
 var death_quit_audio: AudioStreamPlayer
@@ -71,22 +69,6 @@ func _on_close_game() -> void:
 	_save_master_challenge_suspended(false)
 
 
-func _physics_process(_delta: float) -> void:
-	if !is_active() || !_is_otherworld():
-		return
-	var pl: Player = Thunder._current_player
-	if !pl:
-		return
-	if Data.values.lives == 0 && pl.death_check_for_lives:
-		if !_ow_zero_lives:
-			_ow_zero_lives = true
-			_ow_old_death_stop_music = pl.death_stop_music
-			pl.death_stop_music = true
-	elif _ow_zero_lives && Data.values.lives > 0:
-		_ow_zero_lives = false
-		pl.death_stop_music = _ow_old_death_stop_music
-
-
 func _on_scene_reloaded() -> void:
 	_scene_reloading = true
 
@@ -115,7 +97,6 @@ func _on_scene_ready() -> void:
 	
 	if !is_active():
 		_forced_onetime_blocks = false
-		_ow_zero_lives = false
 		return
 	if _forced_onetime_blocks:
 		if !_is_save_or_menu():
@@ -183,17 +164,16 @@ func _apply_game_over_data_reset() -> void:
 
 
 func _apply_otherworld_lives() -> void:
-	_ow_zero_lives = false
 	if !_is_otherworld():
 		return
 	var pl: Player = Thunder._current_player
 	if !pl:
 		return
 	pl.death_check_for_lives = true
-	if Data.values.lives == 0:
-		_ow_zero_lives = true
-		_ow_old_death_stop_music = pl.death_stop_music
-		pl.death_stop_music = true
+	pl.dying.connect(func(game_over: bool):
+		if game_over:
+			pl.death_stop_music = true
+	)
 
 
 func _is_otherworld() -> bool:
@@ -265,8 +245,7 @@ func _rollback_current_world_progress() -> void:
 		profile.data.completed_levels = kept
 	profile.set_world_numbers(world, 1)
 	profile.data.erase("next_level")
-	if ProfileManager.profiles.has("suspended"):
-		ProfileManager.delete_profile("suspended")
+	_delete_current_suspended()
 	ProfileManager.save_current_profile()
 
 
@@ -443,7 +422,7 @@ func _apply_mc_suspended_rules(profile: ProfileManager.Profile) -> int:
 	profile.data.saved_values = saved_values
 	profile.data.erase("saved_player_state")
 	profile.data.custom_technical_values = Data.technical_values.custom_saved_values.duplicate(true)
-	profile.data.remaining_continues = Data.technical_values.remaining_continues
+	profile.data.remaining_continues = int(Data.technical_values.remaining_continues)
 	return lives
 
 
@@ -495,12 +474,27 @@ func _fill_suspended_titles(data: Dictionary) -> void:
 	data.title_level = wn if !wn.is_empty() else "x"
 
 
+func _current_suspended() -> ProfileManager.Profile:
+	var current := ProfileManager.current_profile
+	var suspended = ProfileManager.profiles.get("suspended")
+	if !current || current.name.is_empty() || !(suspended is ProfileManager.Profile):
+		return null
+	var saved_profile = suspended.data.get("saved_profile")
+	if !(saved_profile is String) || saved_profile != current.name:
+		return null
+	return suspended
+
+
+func _delete_current_suspended() -> void:
+	if _current_suspended():
+		ProfileManager.delete_profile("suspended")
+
+
 func _save_master_challenge_suspended(show_icon: bool) -> void:
 	if !_can_write_suspended():
 		return
 	if _is_world_1_1():
-		if ProfileManager.profiles.has("suspended"):
-			ProfileManager.delete_profile("suspended")
+		_delete_current_suspended()
 		return
 	if _resume_world_level().y <= 1:
 		return
@@ -509,8 +503,7 @@ func _save_master_challenge_suspended(show_icon: bool) -> void:
 		return
 	var lives_after: int = int(Data.values.get("lives", 0)) - 1
 	if lives_after < 0:
-		if ProfileManager.profiles.has("suspended"):
-			ProfileManager.delete_profile("suspended")
+		_delete_current_suspended()
 		return
 	var profile := ProfileManager.Profile.new()
 	profile.name = "suspended"
@@ -530,23 +523,21 @@ func _patch_suspended_progress() -> void:
 	if !is_inside_tree() || !is_active():
 		SecretsManager.set_save_icon()
 		return
-	if !ProfileManager.profiles.has("suspended"):
+	var profile := _current_suspended()
+	if !profile:
 		SecretsManager.set_save_icon()
 		return
-	var profile: ProfileManager.Profile = ProfileManager.profiles.suspended
-	if profile.data.get("saved_profile") != ProfileManager.current_profile.name:
-		SecretsManager.set_save_icon()
-		return
-	if profile.data.get("scene") != Scenes.current_scene.scene_file_path:
+	if profile.data.get("scene") != Scenes.current_scene.scene_file_path \
+			|| !Data.valid_saved_values(profile.data.get("saved_values")):
 		SecretsManager.set_save_icon()
 		return
 	if _is_world_1_1():
-		ProfileManager.delete_profile("suspended")
+		_delete_current_suspended()
 		SecretsManager.set_save_icon()
 		return
 	var lives: int = _apply_mc_suspended_rules(profile)
 	if lives < 0:
-		ProfileManager.delete_profile("suspended")
+		_delete_current_suspended()
 		SecretsManager.set_save_icon()
 		return
 	ProfileManager.save_profile_data("suspended", profile.data)

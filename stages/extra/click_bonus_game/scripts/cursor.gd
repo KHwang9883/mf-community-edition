@@ -14,7 +14,7 @@ var hover_count: int = 0
 @onready var canvas_layer: CanvasLayer = $CanvasLayer
 
 @export var camera_ref: NodePath
-@onready var camera: Camera2D = get_node(camera_ref)
+@onready var camera := get_node_or_null(camera_ref) as Camera2D
 
 ## 手指按下后移动超过这个距离就视为划动：只移动光标，不触发点击。
 ## 单位是游戏视口坐标（640x480），不是屏幕像素。
@@ -36,6 +36,8 @@ func _ready() -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	if !is_instance_valid(camera):
+		return
 	area_2d.global_position = _saved_mouse_pos + camera.offset
 
 func _process(delta: float) -> void:
@@ -43,6 +45,9 @@ func _process(delta: float) -> void:
 
 
 func _input(event) -> void:
+	if !is_instance_valid(camera):
+		return
+
 	# 触屏设备上 Godot 会把触摸再模拟成鼠标事件，只处理触摸事件本身，
 	# 否则一次触摸会被同时当成触摸与鼠标处理。
 	if _is_emulated_pointer(event):
